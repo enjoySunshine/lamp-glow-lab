@@ -149,11 +149,15 @@ export class GaussKernel {
 		const weights = coefficients.slice(mid);
 		const offsets = [...Array(mid + 1).keys()]; // [0..mid+1]
 
-		const linearWeights = new Float64Array(Math.floor(offsets.length / 2));
-		const linearOffsets = new Float64Array(linearWeights.length);
+		// The center tap, one slot per paired step, plus one slot for an unpaired outer coefficient.
+		const linearSteps = Math.floor(offsets.length / 2) + 1;
+		const linearWeights = new Float64Array(linearSteps);
+		const linearOffsets = new Float64Array(linearSteps);
 		linearWeights[0] = weights[0] / sum;
 
-		for(let i = 1, j = 1, l = offsets.length - 1; i < l; i += 2, ++j) {
+		let j = 1;
+
+		for(let i = 1, l = offsets.length - 1; i < l; i += 2, ++j) {
 
 			const offset0 = offsets[i], offset1 = offsets[i + 1];
 			const weight0 = weights[i], weight1 = weights[i + 1];
@@ -166,24 +170,24 @@ export class GaussKernel {
 
 		}
 
+		// An odd number of discrete taps leaves one unpaired outer coefficient.
+		// Keep it as a standalone sample at its integer offset instead of dropping it.
+		if(weights.length % 2 === 0) {
+
+			const i = weights.length - 1;
+			linearOffsets[j] = offsets[i];
+			linearWeights[j] = weights[i] / sum;
+
+		}
+
 		for(let i = 0, l = weights.length, s = 1.0 / sum; i < l; ++i) {
 
 			weights[i] *= s;
 
 		}
 
-		// Ensure that the weights add up to 1.
-		const linearWeightSum = (linearWeights.reduce((a, b) => a + b, 0) - linearWeights[0] * 0.5) * 2.0;
-
-		if(linearWeightSum !== 0.0) {
-
-			for(let i = 0, l = linearWeights.length, s = 1.0 / linearWeightSum; i < l; ++i) {
-
-				linearWeights[i] *= s;
-
-			}
-
-		}
+		// All linear weights are normalized against the full coefficient sum, so the
+		// center tap counted once plus every symmetric tap on both sides adds up to 1.
 
 		this.offsets = offsets;
 		this.weights = weights;
